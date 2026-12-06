@@ -1,7 +1,7 @@
 name: Build APK from ZIP
 
 # วางไฟล์ SonteenPC.zip ไว้ที่ root ของ repo (ไม่ต้องแตกไฟล์)
-# แล้ววางไฟล์นี้ไว้ที่ .github/workflows/build-from-zip.yml
+# ไฟล์นี้อยู่ที่ .github/workflows/build-from-zip.yml
 
 on:
   push:
@@ -29,7 +29,7 @@ jobs:
           ZIP=$(ls ./*.zip 2>/dev/null | head -n1 || true)
           if [ -n "$ZIP" ]; then
             echo "Found $ZIP"
-            mkdir -p _proj
+            rm -rf _proj && mkdir -p _proj
             unzip -q -o "$ZIP" -d _proj
             SETTINGS=$(find _proj -name settings.gradle.kts | head -n1)
             echo "PROJECT_DIR=$(dirname "$SETTINGS")" >> "$GITHUB_ENV"
@@ -39,23 +39,47 @@ jobs:
           fi
 
       - name: Build Debug APK
+        id: build
         shell: bash
         working-directory: ${{ env.PROJECT_DIR }}
-        run: gradle assembleDebug --console=plain 2>&1 | tee build.log
+        run: |
+          set +e
+          gradle assembleDebug --console=plain --warning-mode=none > build.log 2>&1
+          CODE=$?
+          tail -n 40 build.log
+          exit $CODE
 
-      - name: Error summary
+      - name: Show errors (red annotations)
         if: failure()
         shell: bash
         working-directory: ${{ env.PROJECT_DIR }}
         run: |
+          echo "---- Kotlin / compile errors ----"
+          grep -E "^e: " build.log | head -n 10 | while IFS= read -r line; do
+            echo "::error title=Compile error::${line}"
+            echo "$line"
+          done
+          echo "---- Gradle: what went wrong ----"
+          WW=$(sed -n '/\* What went wrong:/,/\* Try:/p' build.log | head -n 15 | sed ':a;N;$!ba;s/\n/%0A/g')
+          echo "::error title=Gradle::${WW}"
+          sed -n '/\* What went wrong:/,/\* Try:/p' build.log | head -n 15
           {
             echo '## Build errors'
             echo '```'
-            grep -nE "^e: |What went wrong|Execution failed|OutOfMemory|Could not resolve|error:" -A4 build.log | head -n 80 || true
+            grep -E "^e: " build.log | head -n 30
+            sed -n '/\* What went wrong:/,/\* Try:/p' build.log | head -n 15
             echo '```'
-          } | tee -a "$GITHUB_STEP_SUMMARY"
+          } >> "$GITHUB_STEP_SUMMARY"
 
-      - uses: actions/upload-artifact@v4
+      - name: Upload full log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: ${{ env.PROJECT_DIR }}/build.log
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
         with:
           name: SONTEEN-PC-debug-apk
           path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/*.apk
