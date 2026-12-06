@@ -55,7 +55,7 @@ jobs:
         working-directory: ${{ env.PROJECT_DIR }}
         run: |
           echo "---- Kotlin / compile errors ----"
-          grep -E "^e: " build.log | head -n 10 | while IFS= read -r line; do
+          grep -E "^e: " build.log | sed -E 's#file://[^ ]*/([A-Za-z0-9_]+\.kt)#\1#' | head -n 10 | while IFS= read -r line; do
             echo "::error title=Compile error::${line}"
             echo "$line"
           done
@@ -66,7 +66,7 @@ jobs:
           {
             echo '## Build errors'
             echo '```'
-            grep -E "^e: " build.log | head -n 30
+            grep -E "^e: " build.log | sed -E 's#file://[^ ]*/([A-Za-z0-9_]+\.kt)#\1#' | head -n 30
             sed -n '/\* What went wrong:/,/\* Try:/p' build.log | head -n 15
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
