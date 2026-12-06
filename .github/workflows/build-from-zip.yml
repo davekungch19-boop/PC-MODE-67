@@ -26,13 +26,21 @@ jobs:
       - name: Unzip project (auto)
         shell: bash
         run: |
-          ZIP=$(ls ./*.zip 2>/dev/null | head -n1 || true)
+          echo "ZIP files in repo:"
+          ls -la ./*.zip 2>/dev/null || true
+          if [ -f SonteenPC.zip ]; then
+            ZIP=SonteenPC.zip
+          else
+            ZIP=$(ls ./*.zip 2>/dev/null | head -n1 || true)
+          fi
           if [ -n "$ZIP" ]; then
-            echo "Found $ZIP"
+            echo "Using: $ZIP"
             rm -rf _proj && mkdir -p _proj
             unzip -q -o "$ZIP" -d _proj
             SETTINGS=$(find _proj -name settings.gradle.kts | head -n1)
             echo "PROJECT_DIR=$(dirname "$SETTINGS")" >> "$GITHUB_ENV"
+            echo "Kotlin files in project:"
+            find _proj -name '*.kt'
           else
             echo "No zip found, building repo root"
             echo "PROJECT_DIR=." >> "$GITHUB_ENV"
